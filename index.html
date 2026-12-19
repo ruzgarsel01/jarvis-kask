@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1114">
-<title>Jarvis Kask v2.2</title>
+<title>Jarvis Kask v2.3</title>
 <style>
 :root{--bg:#0d1114;--panel:#161c21;--line:#27313a;--fg:#e8eef2;--mut:#8b9aa6;--acc:#e0483d;--ok:#3fcf8e;--warn:#f1c40f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,7 +35,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </style></head><body><div class="wrap">
 
 <header>
-  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.2</small></h1>
+  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.3</small></h1>
   <span class="pill" id="conn">bağlı değil</span>
 </header>
 <div class="row"><button class="acc" id="bBle" style="flex:1">Kaska bağlan (Bluetooth)</button><button id="bUsb" style="display:none">USB kablo</button></div>
@@ -48,15 +48,15 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 
 <div class="card"><h2>Jarvis</h2>
   <div class="row"><button class="mic" id="jTalk">Basılı tut, konuş</button></div>
-  <label class="chk"><input type="checkbox" id="jWake"> Sürekli dinle ("Jarvis, open the mask")</label>
+  <label class="chk"><input type="checkbox" id="jWake"> <span id="jWakeLbl">Sürekli dinle ("Jarvis, open the mask")</span></label>
   <div class="row"><input type="text" id="jText" placeholder="Ya da yaz: open the mask" style="flex:1"><button id="jSend">Gönder</button></div>
   <div id="log"></div>
   <details><summary>Yapay zeka ayarları (Gemini)</summary>
     <div style="display:grid;gap:8px;margin-top:8px">
       <label>Gemini API anahtarı <input type="password" id="gkey" placeholder="AIza..."></label>
-      <label>Model <input type="text" id="gmodel" value="gemini-3.7-flash"></label>
+      <label>Model (boş bırak: en hızlı çalışan modeli kendisi seçer) <input type="text" id="gmodel" placeholder="otomatik"></label><p class="note" id="gmInfo"></p>
       <label>Jarvis'in sesi <select id="vmode" style="background:#0a0d10;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px system-ui"><option value="piper">Kendi sesim (Piper modeli)</option><option value="jenny">Jenny (İngiliz kadın sesi, Piper)</option><option value="phone">Telefonun sesi</option></select></label>
-      <div class="row"><button id="vTest">Sesi dene</button><span class="note" id="vInfo"></span></div>
+      <div class="row"><button id="vDl">Sesi indir</button><button id="vTest">Sesi dene</button><span class="note" id="vInfo"></span></div>
       <p class="note">Kendi sesin ilk kullanımda bir kere yaklaşık 80 MB indirir (WiFi'de yap). Sonra telefon önbelleğinden açılır.</p>
       <p class="note">Anahtar sadece bu telefonda saklanır. "Open/close the mask" ve "stop" anahtarsız da çalışır; sohbet için anahtar gerekir.</p>
     </div>
@@ -88,7 +88,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const PANEL_VER='v2.2';
+const PANEL_VER='v2.3';
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 let st=null,link=null; // link: {send(line)->Promise<json|null>}
 function help(t){$('help').textContent=t||''}
@@ -167,32 +167,59 @@ document.querySelectorAll('[data-s]').forEach(b=>{
 
 // ---------- JARVIS ----------
 const J={hist:[],busy:false};
-try{$('gkey').value=localStorage.getItem('jarvisKey')||'';$('gmodel').value=localStorage.getItem('jarvisModel')||'gemini-3.7-flash'}catch(e){}
+try{$('gkey').value=localStorage.getItem('jarvisKey')||'';$('gmodel').value=localStorage.getItem('jarvisModel')||''}catch(e){}
 $('gkey').onchange=e=>{try{localStorage.setItem('jarvisKey',e.target.value.trim())}catch(x){}};
 $('gmodel').onchange=e=>{try{localStorage.setItem('jarvisModel',e.target.value.trim())}catch(x){}};
 function jlog(who,t){const d=document.createElement('div');const b=document.createElement('b');b.textContent=who+': ';b.style.color=who=='Sen'?'var(--mut)':(who=='Hata'?'var(--warn)':'var(--acc)');d.appendChild(b);d.appendChild(document.createTextNode(t));$('log').appendChild(d);$('log').scrollTop=1e9}
-const SYS=`You are JARVIS, the AI assistant built into the user's motorized helmet. Speak English with a calm, polite, dry British wit and call the user "sir". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
+const SYS_J=`You are JARVIS, the AI assistant built into the user's motorized helmet. Speak English with a calm, polite, dry British wit and call the user "sir". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
+const SYS_F=`You are FRIDAY, the AI assistant built into the user's motorized helmet. Speak English with a warm, quick, friendly tone and call the user "boss". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
+const isFri=()=>$('vmode').value=='jenny';
+const AI=()=>isFri()?'Friday':'Jarvis';
+const SIR=()=>isFri()?'boss':'sir';
 const TOOLS=[{functionDeclarations:[{name:'open_mask',description:'Opens (raises) the helmet faceplate.'},{name:'close_mask',description:'Closes (lowers) the helmet faceplate.'},{name:'stop_servos',description:'Immediately stops the faceplate servos.'}]}];
 async function runTool(n){const m={open_mask:'/api/open',close_mask:'/api/close',stop_servos:'/api/stop'};if(!m[n])return{ok:false,error:'unknown tool'};
   const s=await api(m[n]);return s?{ok:true,mask_open:s.open}:{ok:false,error:'helmet not connected'}}
 function quickCmd(t){const s=t.toLowerCase();
-  if(/\b(stop|freeze|halt|dur)\b/.test(s))return['stop_servos','Stopping, sir.'];
+  if(/\b(stop|freeze|halt|dur)\b/.test(s))return['stop_servos','Stopping, '+SIR()+'.'];
   const obj=/\b(mask|helmet|face ?plate|visor|maske|kask)\b/;
-  if(obj.test(s)&&/\b(open|raise|lift|up|aç)\b/.test(s))return['open_mask','Opening the mask, sir.'];
-  if(obj.test(s)&&/\b(close|lower|shut|down|kapat)\b/.test(s))return['close_mask','Closing the mask, sir.'];
+  if(obj.test(s)&&/\b(open|raise|lift|up|aç)\b/.test(s))return['open_mask','Opening the mask, '+SIR()+'.'];
+  if(obj.test(s)&&/\b(close|lower|shut|down|kapat)\b/.test(s))return['close_mask','Closing the mask, '+SIR()+'.'];
   return null}
+const PREF=['flash-lite','flash'];
+let modelList=null,badModels=new Set();
+async function listModels(key){
+  if(modelList)return modelList;
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key}});
+    const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
+    const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''))
+      .filter(n=>/^gemini-/.test(n)&&/flash/.test(n)&&!/(tts|live|image|audio|transcribe|embed|thinking|exp|learnlm|robotics)/.test(n));
+    const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
+    const rank=n=>(/flash-lite/.test(n)?0:1)*1000+(/preview/.test(n)?100:0)-ver(n);
+    modelList=ok.sort((x,y)=>rank(x)-rank(y));
+  }catch(e){modelList=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-3.7-flash','gemini-3.5-flash','gemini-2.5-flash']}
+  return modelList;
+}
 async function gemini(contents){const key=$('gkey').value.trim();if(!key)throw new Error('Sohbet için Gemini API anahtarı gir (Yapay zeka ayarları).');
-  const model=$('gmodel').value.trim()||'gemini-3.7-flash';
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents,tools:TOOLS})});
-  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('HTTP '+r.status));
-  const c=j&&j.candidates&&j.candidates[0];if(!c||!c.content)throw new Error('Boş cevap');return c.content}
+  const manual=$('gmodel').value.trim();
+  const cands=manual?[manual]:(await listModels(key)).filter(m=>!badModels.has(m));
+  let lastErr=null;
+  for(const model of cands){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:isFri()?SYS_F:SYS_J}]},contents,tools:TOOLS})}).catch(e=>null);
+    const j=r?await r.json().catch(()=>null):null;
+    if(r&&r.ok){const c=j&&j.candidates&&j.candidates[0];if(c&&c.content){$('gmInfo').textContent='Kullanılan model: '+model;return c.content}}
+    lastErr=(j&&j.error&&j.error.message)||(r?'HTTP '+r.status:'bağlantı yok');
+    if(r&&(r.status==400||r.status==401||r.status==403)&&/key|API key|permission|unauth/i.test(lastErr))break;
+    if(!manual)badModels.add(model);
+  }
+  throw new Error(lastErr||'Çalışan model bulunamadı');
+}
 async function ask(text){
   const q=quickCmd(text);
-  if(q){jlog('Sen',text);const o=await runTool(q[0]);if(o.ok){jlog('Jarvis',q[1]);speak(q[1])}else{jlog('Jarvis','I cannot reach the helmet, sir.');speak('I cannot reach the helmet, sir.')}return}
+  if(q){jlog('Sen',text);const o=await runTool(q[0]);if(o.ok){jlog(AI(),q[1]);speak(q[1])}else{const m='I cannot reach the helmet, '+SIR()+'.';jlog(AI(),m);speak(m)}return}
   if(J.busy)return;J.busy=true;jlog('Sen',text);
   try{J.hist.push({role:'user',parts:[{text}]});
     for(let step=0;step<4;step++){const content=await gemini(J.hist);J.hist.push(content);
-      const said=(content.parts||[]).filter(p=>p.text).map(p=>p.text).join(' ').trim();if(said){jlog('Jarvis',said);await speak(said)}
+      const said=(content.parts||[]).filter(p=>p.text).map(p=>p.text).join(' ').trim();if(said){jlog(AI(),said);await speak(said)}
       const calls=(content.parts||[]).filter(p=>p.functionCall);if(!calls.length)break;
       const resp=[];for(const p of calls){const o=await runTool(p.functionCall.name);resp.push({functionResponse:{name:p.functionCall.name,response:o}})}
       J.hist.push({role:'user',parts:resp})}
@@ -212,7 +239,7 @@ const VOICES={piper:{onnx:purl('jarvis-voice.onnx'),json:purl('jarvis-voice.onnx
   jenny:{onnx:HF+'en_GB-jenny_dioco-medium.onnx',json:HF+'en_GB-jenny_dioco-medium.onnx.json',check:false}};
 let piperOk=null;
 async function piperAvailable(){if(piperOk!==null)return piperOk;try{const r=await fetch(purl('jarvis-voice.onnx'),{method:'HEAD'});piperOk=r.ok}catch(e){piperOk=false}return piperOk}
-async function piperSpeak(text,v){if(v.check&&!(await piperAvailable()))throw new Error('ses modeli henüz yüklenmemiş');return new Promise((resolve,reject)=>{
+async function piperSpeak(text,v,silent){if(v.check&&!(await piperAvailable()))throw new Error('ses modeli henüz yüklenmemiş');return new Promise((resolve,reject)=>{
   const guard=setTimeout(()=>reject(new Error('zaman aşımı')),180000);
   if(!PIPER.worker)PIPER.worker=new Worker(purl('piper_worker.js'));
   const w=PIPER.worker;let done=false;
@@ -220,7 +247,7 @@ async function piperSpeak(text,v){if(v.check&&!(await piperAvailable()))throw ne
     if(d.kind=='fetch'&&!d.blob&&d.total){$('vInfo').textContent='ses modeli indiriliyor %'+Math.round(100*d.loaded/d.total)}
     if(d.kind=='fetch'&&d.blob){PIPER.blobs[d.url]=d.blob}
     if(d.kind=='output'){done=true;clearTimeout(guard);w.removeEventListener('message',onMsg);$('vInfo').textContent='';
-      const a=new Audio(URL.createObjectURL(d.file));a.onended=a.onerror=()=>resolve();a.play().catch(()=>resolve())}
+      if(silent){resolve();return}const a=new Audio(URL.createObjectURL(d.file));a.onended=a.onerror=()=>resolve();a.play().catch(()=>resolve())}
     if(d.kind=='stderr'&&!done){clearTimeout(guard);w.removeEventListener('message',onMsg);reject(new Error(d.message))}};
   w.addEventListener('message',onMsg);
   w.postMessage({kind:'init',input:text,speakerId:null,blobs:PIPER.blobs,
@@ -229,7 +256,11 @@ async function piperSpeak(text,v){if(v.check&&!(await piperAvailable()))throw ne
     onnxruntimeUrl:'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.17.1/'});
 })}
 try{$('vmode').value=localStorage.getItem('jarvisVoice')||'piper'}catch(e){}
-$('vTest').onclick=()=>speak('Good evening, sir. All systems are online.');
+$('vDl').onclick=async()=>{const v=VOICES[$('vmode').value];if(!v){$('vInfo').textContent='Telefon sesi indirme gerektirmez.';return}
+  $('vInfo').textContent='indiriliyor…';try{await piperSpeak('Ready.',v,true);$('vInfo').textContent='Ses hazır, telefona indirildi.'}catch(e){$('vInfo').textContent='İndirilemedi: '+String(e.message||e).slice(0,80)}};
+$('vmode').addEventListener('change',()=>{$('jWakeLbl').textContent='Sürekli dinle ("'+AI()+', open the mask")';J.hist=[]});
+$('vTest').onclick=()=>speak('Good evening, '+SIR()+'. All systems are online.');
+setTimeout(()=>$('jWakeLbl').textContent='Sürekli dinle ("'+AI()+', open the mask")',0);
 function speak(t){
   const v=VOICES[$('vmode').value];
   if(v){
@@ -251,7 +282,7 @@ function listen(push){
   const r=new SR();r.lang='en-US';r.interimResults=false;r.continuous=false;rec=r;
   r.onresult=e=>{const t=e.results[0][0].transcript.trim();
     if(push){ask(t);return}
-    const m=t.match(/\b(jarvis|jervis|travis|service|javis)\b[\s,.:!]*(.*)/i);if(m&&m[2].trim())ask(m[2].trim())};
+    const wake=isFri()?'friday|fry day|freddy|fridays|frida':'jarvis|jervis|travis|service|javis';const m=t.match(new RegExp('\\b('+wake+')\\b[\\s,.:!]*(.*)','i'));if(m&&m[2].trim())ask(m[2].trim())};
   r.onerror=e=>{if(e.error=='not-allowed'){jlog('Hata','Mikrofon izni verilmedi.');$('jWake').checked=false}};
   r.onend=()=>{if(rec===r){rec=null;$('jTalk').classList.remove('live')}if(!push&&$('jWake').checked&&!speaking&&!J.busy)setTimeout(()=>{if(!rec)listen(false)},400)};
   try{r.start();$('jTalk').classList.add('live')}catch(e){}
