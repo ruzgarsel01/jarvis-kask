@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1114">
-<title>Jarvis Kask v2.3</title>
+<title>Jarvis Kask v2.4</title>
 <style>
 :root{--bg:#0d1114;--panel:#161c21;--line:#27313a;--fg:#e8eef2;--mut:#8b9aa6;--acc:#e0483d;--ok:#3fcf8e;--warn:#f1c40f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,7 +35,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </style></head><body><div class="wrap">
 
 <header>
-  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.3</small></h1>
+  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.4</small></h1>
   <span class="pill" id="conn">bağlı değil</span>
 </header>
 <div class="row"><button class="acc" id="bBle" style="flex:1">Kaska bağlan (Bluetooth)</button><button id="bUsb" style="display:none">USB kablo</button></div>
@@ -55,6 +55,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div style="display:grid;gap:8px;margin-top:8px">
       <label>Gemini API anahtarı <input type="password" id="gkey" placeholder="AIza..."></label>
       <label>Model (boş bırak: en hızlı çalışan modeli kendisi seçer) <input type="text" id="gmodel" placeholder="otomatik"></label><p class="note" id="gmInfo"></p>
+      <label>Konuşma dili <select id="lang" style="background:#0a0d10;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px system-ui"><option value="en">English</option><option value="tr">Türkçe</option></select></label>
+      <label class="chk"><input type="checkbox" id="useLoc" checked> Konumumu kullan ("neredeyim", hava durumu vb. için)</label>
       <label>Jarvis'in sesi <select id="vmode" style="background:#0a0d10;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px system-ui"><option value="piper">Kendi sesim (Piper modeli)</option><option value="jenny">Jenny (İngiliz kadın sesi, Piper)</option><option value="phone">Telefonun sesi</option></select></label>
       <div class="row"><button id="vDl">Sesi indir</button><button id="vTest">Sesi dene</button><span class="note" id="vInfo"></span></div>
       <p class="note">Kendi sesin ilk kullanımda bir kere yaklaşık 80 MB indirir (WiFi'de yap). Sonra telefon önbelleğinden açılır.</p>
@@ -88,7 +90,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const PANEL_VER='v2.3';
+const PANEL_VER='v2.4';
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 let st=null,link=null; // link: {send(line)->Promise<json|null>}
 function help(t){$('help').textContent=t||''}
@@ -174,16 +176,40 @@ function jlog(who,t){const d=document.createElement('div');const b=document.crea
 const SYS_J=`You are JARVIS, the AI assistant built into the user's motorized helmet. Speak English with a calm, polite, dry British wit and call the user "sir". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
 const SYS_F=`You are FRIDAY, the AI assistant built into the user's motorized helmet. Speak English with a warm, quick, friendly tone and call the user "boss". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
 const isFri=()=>$('vmode').value=='jenny';
+const isTR=()=>$('lang').value=='tr';
+try{$('lang').value=localStorage.getItem('jarvisLang')||'en';$('useLoc').checked=localStorage.getItem('jarvisLoc')!=='0'}catch(e){}
+$('lang').onchange=e=>{try{localStorage.setItem('jarvisLang',e.target.value)}catch(x){};J.hist=[]};
+$('useLoc').onchange=e=>{try{localStorage.setItem('jarvisLoc',e.target.checked?'1':'0')}catch(x){}};
+// konum ve saat bilgisi
+let LOC={t:0,text:''};
+async function locationText(){
+  if(!$('useLoc').checked||!navigator.geolocation)return '';
+  if(Date.now()-LOC.t<5*60000&&LOC.text)return LOC.text;
+  try{const pos=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{enableHighAccuracy:false,timeout:8000,maximumAge:300000}));
+    const {latitude:la,longitude:lo}=pos.coords;let place='';
+    try{const r=await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=${isTR()?'tr':'en'}`);const j=await r.json();
+      place=[j.locality,j.city,j.principalSubdivision,j.countryName].filter((x,i,a)=>x&&a.indexOf(x)==i).join(', ')}catch(e){}
+    LOC={t:Date.now(),text:`User's current location: ${place||'unknown place'} (lat ${la.toFixed(4)}, lon ${lo.toFixed(4)}).`};
+  }catch(e){LOC={t:Date.now(),text:''}}
+  return LOC.text;
+}
+async function contextText(){
+  const now=new Date();
+  const t=`Current local date and time: ${now.toLocaleString(isTR()?'tr-TR':'en-GB',{dateStyle:'full',timeStyle:'short'})} (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`;
+  const l=await locationText();
+  const lang=isTR()?'Always reply in Turkish (Türkçe), naturally, keeping the same personality. Address the user as "efendim".':'Reply in English.';
+  return `${t} ${l} ${lang} You can use Google Search for current facts such as weather, news, places and prices. Answer the user's question directly; if you looked something up, give the answer, not a list of sources.`;
+}
 const AI=()=>isFri()?'Friday':'Jarvis';
-const SIR=()=>isFri()?'boss':'sir';
+const SIR=()=>isTR()?'efendim':(isFri()?'boss':'sir');
 const TOOLS=[{functionDeclarations:[{name:'open_mask',description:'Opens (raises) the helmet faceplate.'},{name:'close_mask',description:'Closes (lowers) the helmet faceplate.'},{name:'stop_servos',description:'Immediately stops the faceplate servos.'}]}];
 async function runTool(n){const m={open_mask:'/api/open',close_mask:'/api/close',stop_servos:'/api/stop'};if(!m[n])return{ok:false,error:'unknown tool'};
   const s=await api(m[n]);return s?{ok:true,mask_open:s.open}:{ok:false,error:'helmet not connected'}}
 function quickCmd(t){const s=t.toLowerCase();
-  if(/\b(stop|freeze|halt|dur)\b/.test(s))return['stop_servos','Stopping, '+SIR()+'.'];
+  if(/\b(stop|freeze|halt|dur)\b/.test(s))return['stop_servos',isTR()?'Durduruyorum, efendim.':'Stopping, '+SIR()+'.'];
   const obj=/\b(mask|helmet|face ?plate|visor|maske|kask)\b/;
-  if(obj.test(s)&&/\b(open|raise|lift|up|aç)\b/.test(s))return['open_mask','Opening the mask, '+SIR()+'.'];
-  if(obj.test(s)&&/\b(close|lower|shut|down|kapat)\b/.test(s))return['close_mask','Closing the mask, '+SIR()+'.'];
+  if(obj.test(s)&&/\b(open|raise|lift|up|aç)\b/.test(s))return['open_mask',isTR()?'Maskeyi açıyorum, efendim.':'Opening the mask, '+SIR()+'.'];
+  if(obj.test(s)&&/\b(close|lower|shut|down|kapat)\b/.test(s))return['close_mask',isTR()?'Maskeyi kapatıyorum, efendim.':'Closing the mask, '+SIR()+'.'];
   return null}
 const PREF=['flash-lite','flash'];
 let modelList=null,badModels=new Set();
@@ -199,12 +225,12 @@ async function listModels(key){
   }catch(e){modelList=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-3.7-flash','gemini-3.5-flash','gemini-2.5-flash']}
   return modelList;
 }
-async function gemini(contents){const key=$('gkey').value.trim();if(!key)throw new Error('Sohbet için Gemini API anahtarı gir (Yapay zeka ayarları).');
+async function gemini(contents,useSearch){const key=$('gkey').value.trim();if(!key)throw new Error('Sohbet için Gemini API anahtarı gir (Yapay zeka ayarları).');
   const manual=$('gmodel').value.trim();
   const cands=manual?[manual]:(await listModels(key)).filter(m=>!badModels.has(m));
   let lastErr=null;
   for(const model of cands){
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:isFri()?SYS_F:SYS_J}]},contents,tools:TOOLS})}).catch(e=>null);
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:(isFri()?SYS_F:SYS_J)+' '+(await contextText())}]},contents,tools:useSearch?[{googleSearch:{}}]:TOOLS})}).catch(e=>null);
     const j=r?await r.json().catch(()=>null):null;
     if(r&&r.ok){const c=j&&j.candidates&&j.candidates[0];if(c&&c.content){$('gmInfo').textContent='Kullanılan model: '+model;return c.content}}
     lastErr=(j&&j.error&&j.error.message)||(r?'HTTP '+r.status:'bağlantı yok');
@@ -215,10 +241,10 @@ async function gemini(contents){const key=$('gkey').value.trim();if(!key)throw n
 }
 async function ask(text){
   const q=quickCmd(text);
-  if(q){jlog('Sen',text);const o=await runTool(q[0]);if(o.ok){jlog(AI(),q[1]);speak(q[1])}else{const m='I cannot reach the helmet, '+SIR()+'.';jlog(AI(),m);speak(m)}return}
+  if(q){jlog('Sen',text);const o=await runTool(q[0]);if(o.ok){jlog(AI(),q[1]);speak(q[1])}else{const m=isTR()?'Kaska ulaşamıyorum, efendim.':'I cannot reach the helmet, '+SIR()+'.';jlog(AI(),m);speak(m)}return}
   if(J.busy)return;J.busy=true;jlog('Sen',text);
   try{J.hist.push({role:'user',parts:[{text}]});
-    for(let step=0;step<4;step++){const content=await gemini(J.hist);J.hist.push(content);
+    for(let step=0;step<4;step++){const content=await gemini(J.hist,!/\b(mask|helmet|face ?plate|visor|maske|kask|vizör)\b/i.test(text));J.hist.push(content);
       const said=(content.parts||[]).filter(p=>p.text).map(p=>p.text).join(' ').trim();if(said){jlog(AI(),said);await speak(said)}
       const calls=(content.parts||[]).filter(p=>p.functionCall);if(!calls.length)break;
       const resp=[];for(const p of calls){const o=await runTool(p.functionCall.name);resp.push({functionResponse:{name:p.functionCall.name,response:o}})}
@@ -227,7 +253,7 @@ async function ask(text){
     while(J.hist.length&&!(J.hist[0].role=='user'&&J.hist[0].parts.some(p=>p.text)))J.hist.shift();
   }catch(e){jlog('Hata',e.message);J.hist=[]}
   J.busy=false}
-function voice(){const v=speechSynthesis.getVoices();return v.find(x=>/en[-_]GB/i.test(x.lang)&&/male|george|ryan|daniel/i.test(x.name))||v.find(x=>/en[-_]GB/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))}
+function voice(){const v=speechSynthesis.getVoices();if(isTR())return v.find(x=>/^tr/i.test(x.lang));return v.find(x=>/en[-_]GB/i.test(x.lang)&&/male|george|ryan|daniel/i.test(x.name))||v.find(x=>/en[-_]GB/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))}
 let speaking=false;
 // ---------- kendi ses modeli (Piper, telefonda çalışır) ----------
 const PIPER={worker:null,blobs:{},busy:false};
@@ -262,7 +288,7 @@ $('vmode').addEventListener('change',()=>{$('jWakeLbl').textContent='Sürekli di
 $('vTest').onclick=()=>speak('Good evening, '+SIR()+'. All systems are online.');
 setTimeout(()=>$('jWakeLbl').textContent='Sürekli dinle ("'+AI()+', open the mask")',0);
 function speak(t){
-  const v=VOICES[$('vmode').value];
+  const v=isTR()?null:VOICES[$('vmode').value];
   if(v){
     speaking=true;stopRec();
     return piperSpeak(t,v).catch(e=>{jlog('Hata','Kendi sesin çalışmadı, telefon sesi kullanıldı ('+String(e.message||e).slice(0,80)+')');return phoneSpeak(t,true)})
@@ -270,7 +296,7 @@ function speak(t){
   }
   return phoneSpeak(t);
 }
-function phoneSpeak(t){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);const v=voice();if(v)u.voice=v;u.lang=v?v.lang:'en-GB';u.rate=1;u.pitch=.9;
+function phoneSpeak(t){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);const v=voice();if(v)u.voice=v;u.lang=v?v.lang:(isTR()?'tr-TR':'en-GB');u.rate=1;u.pitch=.9;
   speaking=true;stopRec();u.onend=u.onerror=()=>{speaking=false;res();if($('jWake').checked)setTimeout(()=>listen(false),300)};speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
 speechSynthesis.getVoices();
 // konuşma tanıma
@@ -279,7 +305,7 @@ function stopRec(){try{rec&&rec.abort()}catch(e){}rec=null;$('jTalk').classList.
 function listen(push){
   if(!SR){jlog('Hata','Bu tarayıcı ses tanımayı desteklemiyor. Android\'de Chrome kullan.');return}
   if(speaking)return;stopRec();
-  const r=new SR();r.lang='en-US';r.interimResults=false;r.continuous=false;rec=r;
+  const r=new SR();r.lang=isTR()?'tr-TR':'en-US';r.interimResults=false;r.continuous=false;rec=r;
   r.onresult=e=>{const t=e.results[0][0].transcript.trim();
     if(push){ask(t);return}
     const wake=isFri()?'friday|fry day|freddy|fridays|frida':'jarvis|jervis|travis|service|javis';const m=t.match(new RegExp('\\b('+wake+')\\b[\\s,.:!]*(.*)','i'));if(m&&m[2].trim())ask(m[2].trim())};
