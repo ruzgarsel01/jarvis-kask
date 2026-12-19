@@ -1,0 +1,226 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1114">
+<title>Jarvis Kask v2.0</title>
+<style>
+:root{--bg:#0d1114;--panel:#161c21;--line:#27313a;--fg:#e8eef2;--mut:#8b9aa6;--acc:#e0483d;--ok:#3fcf8e;--warn:#f1c40f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif;padding:12px max(12px,env(safe-area-inset-right)) 28px max(12px,env(safe-area-inset-left))}
+.wrap{max-width:720px;margin:0 auto;display:grid;gap:12px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:21px;margin:0;letter-spacing:.04em}h1 b{color:var(--acc)}h1 small{font-size:12px;color:var(--mut);font-weight:400}
+.pill{padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--mut);white-space:nowrap}
+.pill.on{color:var(--ok);border-color:var(--ok)}.pill.err{color:var(--acc);border-color:var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px}
+.card h2{margin:0;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:600 15px system-ui,Roboto,sans-serif;color:var(--fg);background:#1f272e;border:1px solid var(--line);border-radius:11px;padding:12px 14px;min-height:48px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button:active,button.hold{background:#2c3841}
+button.big{flex:1 1 30%;font-size:17px;min-height:64px}
+button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+button.stop{background:#3a1816;border-color:var(--acc);color:#ffb3ad}
+button.mic{flex:1;min-height:84px;font-size:18px;border-radius:16px}
+button.mic.live{background:var(--ok);border-color:var(--ok);color:#06210f}
+label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+input[type=text],input[type=password]{width:100%;background:#0a0d10;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px;font:15px system-ui}
+.val{color:var(--fg);font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mut);margin:0}
+.sv{display:grid;grid-template-columns:52px 1fr 1fr;gap:8px;align-items:center}
+#log{background:#0a0d10;border:1px solid var(--line);border-radius:10px;padding:10px;max-height:260px;overflow:auto;font-size:14.5px;display:grid;gap:6px}
+#log:empty::before{content:"Konuşma burada görünür.";color:var(--mut)}
+details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--fg)}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+</style></head><body><div class="wrap">
+
+<header>
+  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.0</small></h1>
+  <span class="pill" id="conn">bağlı değil</span>
+</header>
+<div class="row"><button class="acc" id="bBle" style="flex:1">Kaska bağlan (Bluetooth)</button><button id="bUsb" style="display:none">USB kablo</button></div>
+<p class="note" id="help"></p>
+
+<div class="card"><h2>Maske</h2>
+  <div class="row"><button class="big acc" id="bOpen">Aç</button><button class="big acc" id="bClose">Kapat</button><button class="big stop" id="bStop">DUR</button></div>
+  <div class="row"><span class="pill" id="mstate">-</span></div>
+</div>
+
+<div class="card"><h2>Jarvis</h2>
+  <div class="row"><button class="mic" id="jTalk">Basılı tut, konuş</button></div>
+  <label class="chk"><input type="checkbox" id="jWake"> Sürekli dinle ("Jarvis, open the mask")</label>
+  <div class="row"><input type="text" id="jText" placeholder="Ya da yaz: open the mask" style="flex:1"><button id="jSend">Gönder</button></div>
+  <div id="log"></div>
+  <details><summary>Yapay zeka ayarları (Gemini)</summary>
+    <div style="display:grid;gap:8px;margin-top:8px">
+      <label>Gemini API anahtarı <input type="password" id="gkey" placeholder="AIza..."></label>
+      <label>Model <input type="text" id="gmodel" value="gemini-3.7-flash"></label>
+      <p class="note">Anahtar sadece bu telefonda saklanır. "Open/close the mask" ve "stop" anahtarsız da çalışır; sohbet için anahtar gerekir.</p>
+    </div>
+  </details>
+</div>
+
+<div class="card"><h2>Elle sür (basılı tut)</h2>
+  <div class="sv"><span>Sol</span><button data-s="L" data-d="-1">◀</button><button data-s="L" data-d="1">▶</button>
+  <span>Sağ</span><button data-s="R" data-d="-1">◀</button><button data-s="R" data-d="1">▶</button>
+  <span>İkisi</span><button data-s="B" data-d="-1">◀ kapat</button><button data-s="B" data-d="1">aç ▶</button></div>
+  <label>Güç <span class="val" id="vdrv">700</span><input type="range" id="drv" min="30" max="700" value="700"></label>
+</div>
+
+<div class="card"><h2>Ayarlar</h2>
+  <details><summary>Servo ayarlarını aç</summary>
+  <div style="display:grid;gap:10px;margin-top:8px">
+    <label>Sol servo dur noktası <span class="val" id="vnL"></span><input type="range" id="nL" min="1300" max="1700"></label>
+    <label>Sağ servo dur noktası <span class="val" id="vnR"></span><input type="range" id="nR" min="1300" max="1700"></label>
+    <label>Açma gücü <span class="val" id="vospd"></span><input type="range" id="ospd" min="50" max="700"></label>
+    <label>Kapama hızı <span class="val" id="vcspd"></span><input type="range" id="cspd" min="50" max="700"></label>
+    <label>Açma süresi (ms) <span class="val" id="voms"></span><input type="range" id="oms" min="100" max="3000" step="10"></label>
+    <label>Kapama süresi (ms) <span class="val" id="vcms"></span><input type="range" id="cms" min="100" max="3000" step="10"></label>
+    <label class="chk"><input type="checkbox" id="rev"> Aç/kapa yönünü ters çevir</label>
+    <label class="chk"><input type="checkbox" id="inv"> Sağ servoyu ters döndür</label>
+    <div class="row"><span class="note">Maske şu an gerçekte:</span><button id="fixO">Açık</button><button id="fixC">Kapalı</button></div>
+    <div class="row"><button class="acc" id="bSave" style="flex:1">Ayarları kaydet</button><span class="note" id="saved"></span></div>
+  </div></details>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const PANEL_VER='v2.0';
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+let st=null,link=null; // link: {send(line)->Promise<json|null>}
+function help(t){$('help').textContent=t||''}
+function setConn(t,ok){const c=$('conn');c.textContent=t;c.className='pill '+(ok?'on':(ok===false?'err':''))}
+
+// ---------- ortak: komut sırası ----------
+function makeLink(writeFn){
+  let chain=Promise.resolve(),waiting=[];
+  return{
+    onLine(line){let j=null;try{j=JSON.parse(line)}catch(e){return}
+      if(waiting.length){const w=waiting.shift();clearTimeout(w.t);w.res(j)}
+      if(j&&j.ver)fill(j)},
+    send(p){return chain=chain.then(()=>new Promise(async res=>{
+      const w={res,t:setTimeout(()=>{const k=waiting.indexOf(w);if(k>=0)waiting.splice(k,1);res(null)},1500)};
+      waiting.push(w);try{await writeFn(p)}catch(e){clearTimeout(w.t);waiting.splice(waiting.indexOf(w),1);res(null)}}))}
+  };
+}
+async function api(p){if(!link){help('Önce "Kaska bağlan"a bas.');return null}const j=await link.send(p);if(j&&j.ver)fill(j);return j}
+
+// ---------- Bluetooth ----------
+$('bBle').onclick=async()=>{
+  if(!navigator.bluetooth){help('Bu tarayıcı Bluetooth desteklemiyor. Android\'de Chrome ile aç, Bluetooth ve Konum açık olsun.');return}
+  try{
+    setConn('aranıyor…');
+    const dev=await navigator.bluetooth.requestDevice({filters:[{name:'JARVIS-KASK'},{services:[SVC]}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{link=null;setConn('bağlantı koptu',false);$('bBle').textContent='Tekrar bağlan';help('Kask uzaklaştı ya da kapandı. "Tekrar bağlan"a bas.')});
+    const gatt=await dev.gatt.connect();const svc=await gatt.getPrimaryService(SVC);
+    const rx=await svc.getCharacteristic(RXU),tx=await svc.getCharacteristic(TXU);
+    let buf='';const dec=new TextDecoder(),enc=new TextEncoder();
+    const L=makeLink(async p=>{const d=enc.encode(p);if(rx.writeValueWithResponse)await rx.writeValueWithResponse(d);else await rx.writeValue(d)});
+    await tx.startNotifications();
+    tx.addEventListener('characteristicvaluechanged',e=>{buf+=dec.decode(e.target.value);let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line)L.onLine(line)}});
+    link=L;setConn('bağlı (Bluetooth)',true);$('bBle').textContent='Bağlı';help('');api('/api/state');
+  }catch(e){setConn('bağlı değil',false);if(e.name!='NotFoundError')help('Bağlanamadı: '+e.message+'. Kask açık mı? Telefonda Bluetooth ve Konum açık mı?')}
+};
+
+// ---------- USB (bilgisayarda) ----------
+if('serial' in navigator)$('bUsb').style.display='inline-block';
+$('bUsb').onclick=async()=>{
+  try{const port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+    const w=port.writable.getWriter(),enc=new TextEncoder();
+    const L=makeLink(p=>w.write(enc.encode(p+'\n')));link=L;setConn('bağlı (USB)',true);
+    (async()=>{const rd=port.readable.getReader(),dec=new TextDecoder();let buf='';
+      try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value);let i;
+        while((i=buf.indexOf('\n'))>=0){let line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line.startsWith('@'))L.onLine(line.slice(1))}}}
+      catch(e){}link=null;setConn('bağlantı koptu',false)})();
+    api('/api/state');
+  }catch(e){help('USB açılamadı. Arduino Serial Monitor kapalı olsun.')}
+};
+
+// ---------- durum ----------
+const KEYS=['nL','nR','ospd','cspd','oms','cms'];
+function fill(s){st=s;
+  for(const k of KEYS){const el=$(k);if(document.activeElement!==el)el.value=s[k];$('v'+k).textContent=s[k]}
+  $('rev').checked=s.rev;$('inv').checked=s.inv;
+  $('mstate').textContent=s.moving?'hareket ediyor…':(s.open?'maske AÇIK':'maske KAPALI');
+  $('vers').textContent='telefon '+PANEL_VER+' · kask '+s.ver+(s.ver!=PANEL_VER?' (kaska son kodu yükle)':'');
+}
+$('bOpen').onclick=()=>api('/api/open');$('bClose').onclick=()=>api('/api/close');$('bStop').onclick=()=>api('/api/stop');
+$('fixO').onclick=()=>api('/api/set?open=1');$('fixC').onclick=()=>api('/api/set?open=0');
+let deb={};function send(k,v){clearTimeout(deb[k]);deb[k]=setTimeout(()=>api(`/api/set?${k}=${v}`),120)}
+for(const k of KEYS)$(k).oninput=e=>{$('v'+k).textContent=e.target.value;send(k,e.target.value)};
+$('rev').onchange=e=>send('rev',e.target.checked?1:0);$('inv').onchange=e=>send('inv',e.target.checked?1:0);
+$('bSave').onclick=async()=>{const j=await api('/api/save');$('saved').textContent=j?'Kaydedildi':'Kaydedilemedi';setTimeout(()=>$('saved').textContent='',2000)};
+setInterval(()=>{if(link&&!document.hidden)api('/api/state')},2000);
+
+// ---------- elle sür ----------
+$('drv').oninput=e=>$('vdrv').textContent=e.target.value;
+let timer=null;
+function drive(s,d){const v=d*$('drv').value;const L=(s=='L'||s=='B')?v:0;let R=(s=='R'||s=='B')?v:0;if(s=='B'&&st&&st.inv)R=-R;return api(`/api/drive?l=${L}&r=${R}`)}
+document.querySelectorAll('[data-s]').forEach(b=>{
+  const start=e=>{e.preventDefault();b.classList.add('hold');drive(b.dataset.s,+b.dataset.d);clearInterval(timer);timer=setInterval(()=>drive(b.dataset.s,+b.dataset.d),200)};
+  const end=()=>{if(!b.classList.contains('hold'))return;b.classList.remove('hold');clearInterval(timer);api('/api/drive?l=0&r=0')};
+  b.addEventListener('pointerdown',start);['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,end));
+  b.addEventListener('contextmenu',e=>e.preventDefault())});
+
+// ---------- JARVIS ----------
+const J={hist:[],busy:false};
+try{$('gkey').value=localStorage.getItem('jarvisKey')||'';$('gmodel').value=localStorage.getItem('jarvisModel')||'gemini-3.7-flash'}catch(e){}
+$('gkey').onchange=e=>{try{localStorage.setItem('jarvisKey',e.target.value.trim())}catch(x){}};
+$('gmodel').onchange=e=>{try{localStorage.setItem('jarvisModel',e.target.value.trim())}catch(x){}};
+function jlog(who,t){const d=document.createElement('div');const b=document.createElement('b');b.textContent=who+': ';b.style.color=who=='Sen'?'var(--mut)':(who=='Hata'?'var(--warn)':'var(--acc)');d.appendChild(b);d.appendChild(document.createTextNode(t));$('log').appendChild(d);$('log').scrollTop=1e9}
+const SYS=`You are JARVIS, the AI assistant built into the user's motorized helmet. Speak English with a calm, polite, dry British wit and call the user "sir". Keep replies to one or two short sentences because they are spoken aloud. Tools: open_mask, close_mask, stop_servos. "Mask", "helmet", "faceplate" and "visor" all mean the mask. Call open_mask to open or raise it, close_mask to close or lower it, stop_servos if they say stop or something is wrong. After a tool runs, confirm briefly. Never invent tool results. Write original lines; do not quote films.`;
+const TOOLS=[{functionDeclarations:[{name:'open_mask',description:'Opens (raises) the helmet faceplate.'},{name:'close_mask',description:'Closes (lowers) the helmet faceplate.'},{name:'stop_servos',description:'Immediately stops the faceplate servos.'}]}];
+async function runTool(n){const m={open_mask:'/api/open',close_mask:'/api/close',stop_servos:'/api/stop'};if(!m[n])return{ok:false,error:'unknown tool'};
+  const s=await api(m[n]);return s?{ok:true,mask_open:s.open}:{ok:false,error:'helmet not connected'}}
+function quickCmd(t){const s=t.toLowerCase();
+  if(/\b(stop|freeze|halt|dur)\b/.test(s))return['stop_servos','Stopping, sir.'];
+  const obj=/\b(mask|helmet|face ?plate|visor|maske|kask)\b/;
+  if(obj.test(s)&&/\b(open|raise|lift|up|aç)\b/.test(s))return['open_mask','Opening the mask, sir.'];
+  if(obj.test(s)&&/\b(close|lower|shut|down|kapat)\b/.test(s))return['close_mask','Closing the mask, sir.'];
+  return null}
+async function gemini(contents){const key=$('gkey').value.trim();if(!key)throw new Error('Sohbet için Gemini API anahtarı gir (Yapay zeka ayarları).');
+  const model=$('gmodel').value.trim()||'gemini-3.7-flash';
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents,tools:TOOLS})});
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('HTTP '+r.status));
+  const c=j&&j.candidates&&j.candidates[0];if(!c||!c.content)throw new Error('Boş cevap');return c.content}
+async function ask(text){
+  const q=quickCmd(text);
+  if(q){jlog('Sen',text);const o=await runTool(q[0]);if(o.ok){jlog('Jarvis',q[1]);speak(q[1])}else{jlog('Jarvis','I cannot reach the helmet, sir.');speak('I cannot reach the helmet, sir.')}return}
+  if(J.busy)return;J.busy=true;jlog('Sen',text);
+  try{J.hist.push({role:'user',parts:[{text}]});
+    for(let step=0;step<4;step++){const content=await gemini(J.hist);J.hist.push(content);
+      const said=(content.parts||[]).filter(p=>p.text).map(p=>p.text).join(' ').trim();if(said){jlog('Jarvis',said);await speak(said)}
+      const calls=(content.parts||[]).filter(p=>p.functionCall);if(!calls.length)break;
+      const resp=[];for(const p of calls){const o=await runTool(p.functionCall.name);resp.push({functionResponse:{name:p.functionCall.name,response:o}})}
+      J.hist.push({role:'user',parts:resp})}
+    if(J.hist.length>24)J.hist=J.hist.slice(-24);
+    while(J.hist.length&&!(J.hist[0].role=='user'&&J.hist[0].parts.some(p=>p.text)))J.hist.shift();
+  }catch(e){jlog('Hata',e.message);J.hist=[]}
+  J.busy=false}
+function voice(){const v=speechSynthesis.getVoices();return v.find(x=>/en[-_]GB/i.test(x.lang)&&/male|george|ryan|daniel/i.test(x.name))||v.find(x=>/en[-_]GB/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))}
+let speaking=false;
+function speak(t){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);const v=voice();if(v)u.voice=v;u.lang=v?v.lang:'en-GB';u.rate=1;u.pitch=.9;
+  speaking=true;stopRec();u.onend=u.onerror=()=>{speaking=false;res();if($('jWake').checked)setTimeout(()=>listen(false),300)};speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
+speechSynthesis.getVoices();
+// konuşma tanıma
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,wakeLock=null;
+function stopRec(){try{rec&&rec.abort()}catch(e){}rec=null;$('jTalk').classList.remove('live')}
+function listen(push){
+  if(!SR){jlog('Hata','Bu tarayıcı ses tanımayı desteklemiyor. Android\'de Chrome kullan.');return}
+  if(speaking)return;stopRec();
+  const r=new SR();r.lang='en-US';r.interimResults=false;r.continuous=false;rec=r;
+  r.onresult=e=>{const t=e.results[0][0].transcript.trim();
+    if(push){ask(t);return}
+    const m=t.match(/\b(jarvis|jervis|travis|service|javis)\b[\s,.:!]*(.*)/i);if(m&&m[2].trim())ask(m[2].trim())};
+  r.onerror=e=>{if(e.error=='not-allowed'){jlog('Hata','Mikrofon izni verilmedi.');$('jWake').checked=false}};
+  r.onend=()=>{if(rec===r){rec=null;$('jTalk').classList.remove('live')}if(!push&&$('jWake').checked&&!speaking&&!J.busy)setTimeout(()=>{if(!rec)listen(false)},400)};
+  try{r.start();$('jTalk').classList.add('live')}catch(e){}
+}
+$('jTalk').addEventListener('pointerdown',e=>{e.preventDefault();$('jWake').checked=false;listen(true)});
+$('jTalk').addEventListener('pointerup',()=>{try{rec&&rec.stop()}catch(e){}});
+$('jTalk').addEventListener('contextmenu',e=>e.preventDefault());
+$('jWake').onchange=async e=>{if(e.target.checked){listen(false);try{wakeLock=await navigator.wakeLock.request('screen')}catch(x){}}else{stopRec();try{wakeLock&&wakeLock.release()}catch(x){}}};
+$('jSend').onclick=()=>{const t=$('jText').value.trim();if(t){$('jText').value='';ask(t)}};
+$('jText').onkeydown=e=>{if(e.key=='Enter')$('jSend').onclick()};
+if(!navigator.bluetooth)help('Telefonda Chrome ile aç. Bluetooth ve Konum açık olsun.');
+</script></body></html>
