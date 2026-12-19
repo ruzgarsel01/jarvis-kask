@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1114">
-<title>Jarvis Kask v2.0</title>
+<title>Jarvis Kask v2.1</title>
 <style>
 :root{--bg:#0d1114;--panel:#161c21;--line:#27313a;--fg:#e8eef2;--mut:#8b9aa6;--acc:#e0483d;--ok:#3fcf8e;--warn:#f1c40f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,7 +35,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </style></head><body><div class="wrap">
 
 <header>
-  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.0</small></h1>
+  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.1</small></h1>
   <span class="pill" id="conn">bağlı değil</span>
 </header>
 <div class="row"><button class="acc" id="bBle" style="flex:1">Kaska bağlan (Bluetooth)</button><button id="bUsb" style="display:none">USB kablo</button></div>
@@ -64,7 +64,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div class="sv"><span>Sol</span><button data-s="L" data-d="-1">◀</button><button data-s="L" data-d="1">▶</button>
   <span>Sağ</span><button data-s="R" data-d="-1">◀</button><button data-s="R" data-d="1">▶</button>
   <span>İkisi</span><button data-s="B" data-d="-1">◀ kapat</button><button data-s="B" data-d="1">aç ▶</button></div>
-  <label>Güç <span class="val" id="vdrv">700</span><input type="range" id="drv" min="30" max="700" value="700"></label>
+  <label>Güç <span class="val" id="vdrv">500</span><input type="range" id="drv" min="30" max="500" value="500"></label>
 </div>
 
 <div class="card"><h2>Ayarlar</h2>
@@ -72,8 +72,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div style="display:grid;gap:10px;margin-top:8px">
     <label>Sol servo dur noktası <span class="val" id="vnL"></span><input type="range" id="nL" min="1300" max="1700"></label>
     <label>Sağ servo dur noktası <span class="val" id="vnR"></span><input type="range" id="nR" min="1300" max="1700"></label>
-    <label>Açma gücü <span class="val" id="vospd"></span><input type="range" id="ospd" min="50" max="700"></label>
-    <label>Kapama hızı <span class="val" id="vcspd"></span><input type="range" id="cspd" min="50" max="700"></label>
+    <label>Açma gücü <span class="val" id="vospd"></span><input type="range" id="ospd" min="50" max="500"></label>
+    <label>Kapama hızı <span class="val" id="vcspd"></span><input type="range" id="cspd" min="50" max="500"></label>
     <label>Açma süresi (ms) <span class="val" id="voms"></span><input type="range" id="oms" min="100" max="3000" step="10"></label>
     <label>Kapama süresi (ms) <span class="val" id="vcms"></span><input type="range" id="cms" min="100" max="3000" step="10"></label>
     <label class="chk"><input type="checkbox" id="rev"> Aç/kapa yönünü ters çevir</label>
@@ -85,7 +85,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const PANEL_VER='v2.0';
+const PANEL_VER='v2.1';
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 let st=null,link=null; // link: {send(line)->Promise<json|null>}
 function help(t){$('help').textContent=t||''}
