@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1114">
-<title>Jarvis Kask v2.1</title>
+<title>Jarvis Kask v2.2</title>
 <style>
 :root{--bg:#0d1114;--panel:#161c21;--line:#27313a;--fg:#e8eef2;--mut:#8b9aa6;--acc:#e0483d;--ok:#3fcf8e;--warn:#f1c40f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,7 +35,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </style></head><body><div class="wrap">
 
 <header>
-  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.1</small></h1>
+  <h1><b>JARVIS</b> kask <small id="vers">telefon v2.2</small></h1>
   <span class="pill" id="conn">bağlı değil</span>
 </header>
 <div class="row"><button class="acc" id="bBle" style="flex:1">Kaska bağlan (Bluetooth)</button><button id="bUsb" style="display:none">USB kablo</button></div>
@@ -55,6 +55,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div style="display:grid;gap:8px;margin-top:8px">
       <label>Gemini API anahtarı <input type="password" id="gkey" placeholder="AIza..."></label>
       <label>Model <input type="text" id="gmodel" value="gemini-3.7-flash"></label>
+      <label>Jarvis'in sesi <select id="vmode" style="background:#0a0d10;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px system-ui"><option value="piper">Kendi sesim (Piper modeli)</option><option value="phone">Telefonun sesi</option></select></label>
+      <div class="row"><button id="vTest">Sesi dene</button><span class="note" id="vInfo"></span></div>
+      <p class="note">Kendi sesin ilk kullanımda bir kere yaklaşık 80 MB indirir (WiFi'de yap). Sonra telefon önbelleğinden açılır.</p>
       <p class="note">Anahtar sadece bu telefonda saklanır. "Open/close the mask" ve "stop" anahtarsız da çalışır; sohbet için anahtar gerekir.</p>
     </div>
   </details>
@@ -85,7 +88,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const PANEL_VER='v2.1';
+const PANEL_VER='v2.2';
 const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RXU='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TXU='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 let st=null,link=null; // link: {send(line)->Promise<json|null>}
 function help(t){$('help').textContent=t||''}
@@ -199,7 +202,39 @@ async function ask(text){
   J.busy=false}
 function voice(){const v=speechSynthesis.getVoices();return v.find(x=>/en[-_]GB/i.test(x.lang)&&/male|george|ryan|daniel/i.test(x.name))||v.find(x=>/en[-_]GB/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))}
 let speaking=false;
-function speak(t){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);const v=voice();if(v)u.voice=v;u.lang=v?v.lang:'en-GB';u.rate=1;u.pitch=.9;
+// ---------- kendi ses modeli (Piper, telefonda çalışır) ----------
+const PIPER={worker:null,blobs:{},busy:false};
+const purl=f=>new URL('piper/'+f,location.href).href;
+try{$('vmode').value=localStorage.getItem('jarvisVoice')||'piper'}catch(e){}
+$('vmode').onchange=e=>{try{localStorage.setItem('jarvisVoice',e.target.value)}catch(x){}};
+let piperOk=null;
+async function piperAvailable(){if(piperOk!==null)return piperOk;try{const r=await fetch(purl('jarvis-voice.onnx'),{method:'HEAD'});piperOk=r.ok}catch(e){piperOk=false}return piperOk}
+async function piperSpeak(text){if(!(await piperAvailable()))throw new Error('ses modeli henüz yüklenmemiş');return new Promise((resolve,reject)=>{
+  const guard=setTimeout(()=>reject(new Error('zaman aşımı')),180000);
+  if(!PIPER.worker)PIPER.worker=new Worker(purl('piper_worker.js'));
+  const w=PIPER.worker;let done=false;
+  const onMsg=ev=>{const d=ev.data;
+    if(d.kind=='fetch'&&!d.blob&&d.total){$('vInfo').textContent='ses modeli indiriliyor %'+Math.round(100*d.loaded/d.total)}
+    if(d.kind=='fetch'&&d.blob){PIPER.blobs[d.url]=d.blob}
+    if(d.kind=='output'){done=true;clearTimeout(guard);w.removeEventListener('message',onMsg);$('vInfo').textContent='';
+      const a=new Audio(URL.createObjectURL(d.file));a.onended=a.onerror=()=>resolve();a.play().catch(()=>resolve())}
+    if(d.kind=='stderr'&&!done){clearTimeout(guard);w.removeEventListener('message',onMsg);reject(new Error(d.message))}};
+  w.addEventListener('message',onMsg);
+  w.postMessage({kind:'init',input:text,speakerId:null,blobs:PIPER.blobs,
+    piperPhonemizeJsUrl:purl('piper_phonemize.js'),piperPhonemizeWasmUrl:purl('piper_phonemize.wasm'),piperPhonemizeDataUrl:purl('piper_phonemize.data'),
+    modelUrl:purl('jarvis-voice.onnx'),modelConfigUrl:purl('jarvis-voice.onnx.json'),phonemeIds:null,
+    onnxruntimeUrl:'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.17.1/'});
+})}
+$('vTest').onclick=()=>speak('Good evening, sir. All systems are online.');
+function speak(t){
+  if($('vmode').value=='piper'){
+    speaking=true;stopRec();
+    return piperSpeak(t).catch(e=>{jlog('Hata','Kendi sesin çalışmadı, telefon sesi kullanıldı ('+String(e.message||e).slice(0,80)+')');return phoneSpeak(t,true)})
+      .finally(()=>{speaking=false;if($('jWake').checked)setTimeout(()=>listen(false),300)});
+  }
+  return phoneSpeak(t);
+}
+function phoneSpeak(t){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(t);const v=voice();if(v)u.voice=v;u.lang=v?v.lang:'en-GB';u.rate=1;u.pitch=.9;
   speaking=true;stopRec();u.onend=u.onerror=()=>{speaking=false;res();if($('jWake').checked)setTimeout(()=>listen(false),300)};speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
 speechSynthesis.getVoices();
 // konuşma tanıma
